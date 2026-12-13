@@ -347,7 +347,7 @@ fn tool_def_search(registry: &ProjectRegistry) -> Value {
                 },
                 "project_filter": {
                     "type": "string",
-                    "description": "Only return entries recorded against this project: 'owner/repo' (exact), a bare repo name (any owner), or '.' for the project this request targets. Filters by where an entry came from — unrelated to 'project', which selects which registered project to search."
+                    "description": "Only return entries recorded against this project: 'owner/repo' (exact), a bare repo name (any owner), or '.' for the project this request targets. Filters by where an entry came from — unrelated to 'project', which selects which registered project to search. Without it, user-scope results are limited to entries from the current repo owner (plus entries with no project or a bare repo name); passing it bypasses that."
                 },
                 "scope": {
                     "type": "string",
@@ -461,7 +461,7 @@ fn tool_def_list(registry: &ProjectRegistry) -> Value {
                 },
                 "project_filter": {
                     "type": "string",
-                    "description": "Only list entries recorded against this project: 'owner/repo' (exact), a bare repo name (any owner), or '.' for the project this request targets."
+                    "description": "Only list entries recorded against this project: 'owner/repo' (exact), a bare repo name (any owner), or '.' for the project this request targets. Without it, user-scope entries are limited to the current repo owner (plus entries with no project or a bare repo name); passing it bypasses that."
                 },
                 "scope": {
                     "type": "string",
@@ -915,6 +915,8 @@ fn call_tool(name: &str, params: &Value, registry: &ProjectRegistry) -> Result<V
             // applied after the merge could not promote an entry that was already
             // dropped. Resolved against the project this request targets.
             let here = util::project_key_for(&project_root);
+            let owner_filter =
+                crate::cmd::owner_filter_for(here.as_deref(), project_filter.is_some());
             let mut items: Vec<(f64, &'static str, db::Entry, Vec<String>)> = Vec::new();
             for (conn, label) in &conns {
                 let entries = db::search_entries(
@@ -926,6 +928,12 @@ fn call_tool(name: &str, params: &Value, registry: &ProjectRegistry) -> Result<V
                     status,
                     None,
                     project_filter.as_ref(),
+                    // User scope is shared across projects; the project DB is never filtered.
+                    if *label == "user" {
+                        owner_filter.as_ref()
+                    } else {
+                        None
+                    },
                     here.as_deref(),
                     limit,
                 )
@@ -1225,6 +1233,11 @@ fn call_tool(name: &str, params: &Value, registry: &ProjectRegistry) -> Result<V
 
             // Merge entries across scopes, tagging each with (label, keywords).
             let conns = read_scope_conns(scope, &project_root)?;
+            // Resolved against the project this request targets, not the server's cwd.
+            let owner_filter = crate::cmd::owner_filter_for(
+                util::project_key_for(&project_root).as_deref(),
+                project_filter.is_some(),
+            );
             let mut tagged: Vec<(&'static str, db::Entry, Vec<String>)> = Vec::new();
             for (conn, label) in &conns {
                 let entries = if let Some(src) = source {
@@ -1245,6 +1258,13 @@ fn call_tool(name: &str, params: &Value, registry: &ProjectRegistry) -> Result<V
                     if project_filter
                         .as_ref()
                         .is_some_and(|pf| !pf.matches(e.project.as_deref()))
+                    {
+                        continue;
+                    }
+                    if *label == "user"
+                        && owner_filter
+                            .as_ref()
+                            .is_some_and(|of| !of.allows(e.project.as_deref()))
                     {
                         continue;
                     }

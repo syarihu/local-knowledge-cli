@@ -5920,3 +5920,128 @@ fn test_install_commands_embeds_all_prompts() {
         assert!(content.contains("allowed-tools:"));
     }
 }
+
+/// Fixture for the user-scope owner filter: an uninitialized project (so reads come
+/// from the user DB alone) and a HOME holding one user entry per owner plus one with
+/// no project.
+fn setup_owner_filter_fixture() -> (tempfile::TempDir, tempfile::TempDir) {
+    let home = tempfile::tempdir().unwrap();
+    let proj = setup_temp_project();
+    for (title, project) in [
+        ("Mine entry", Some("example/foo")),
+        ("Foreign entry", Some("other/bar")),
+        ("Bare entry", Some("bar")),
+        ("Unattributed entry", None),
+    ] {
+        let mut cmd = lk_bin();
+        cmd.args([
+            "add",
+            title,
+            "--scope",
+            "user",
+            "--keywords",
+            "ownerprobe",
+            "--content",
+            "ownerprobe body",
+        ]);
+        match project {
+            Some(p) => cmd.args(["--project", p]),
+            None => cmd.args(["--project", ""]),
+        };
+        let out = cmd
+            .current_dir(proj.path())
+            .env("HOME", home.path())
+            .env("LK_PROJECT", "example/foo")
+            .output()
+            .unwrap();
+        assert!(
+            out.status.success(),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+    }
+    (home, proj)
+}
+
+fn owner_filter_titles(
+    home: &tempfile::TempDir,
+    proj: &tempfile::TempDir,
+    cmd_name: &str,
+    extra: &[&str],
+) -> Vec<String> {
+    let mut args = vec![cmd_name];
+    if cmd_name == "search" {
+        args.push("ownerprobe");
+    }
+    args.extend_from_slice(extra);
+    args.push("--json");
+    let out = lk_bin()
+        .args(&args)
+        .current_dir(proj.path())
+        .env("HOME", home.path())
+        .env("LK_PROJECT", "example/foo")
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let results: Vec<serde_json::Value> = serde_json::from_slice(&out.stdout).unwrap();
+    let mut titles: Vec<String> = results
+        .iter()
+        .map(|r| r["title"].as_str().unwrap().to_string())
+        .collect();
+    titles.sort();
+    titles
+}
+
+#[test]
+fn test_user_scope_owner_filter_hides_other_owner_by_default() {
+    let (home, proj) = setup_owner_filter_fixture();
+    let expected = vec!["Bare entry", "Mine entry", "Unattributed entry"];
+    for cmd_name in ["search", "list"] {
+        assert_eq!(
+            owner_filter_titles(&home, &proj, cmd_name, &[]),
+            expected,
+            "{cmd_name}"
+        );
+    }
+}
+
+#[test]
+fn test_user_scope_owner_filter_bypassed_by_explicit_project() {
+    let (home, proj) = setup_owner_filter_fixture();
+    for cmd_name in ["search", "list"] {
+        assert_eq!(
+            owner_filter_titles(&home, &proj, cmd_name, &["--project", "other/bar"]),
+            vec!["Foreign entry"],
+            "{cmd_name}"
+        );
+    }
+}
+
+#[test]
+fn test_user_scope_owner_filter_can_be_disabled_in_global_config() {
+    let (home, proj) = setup_owner_filter_fixture();
+    let config_dir = home.path().join(".config").join("lk");
+    std::fs::create_dir_all(&config_dir).unwrap();
+    std::fs::write(
+        config_dir.join("config.toml"),
+        "user_scope_owner_filter = false\n",
+    )
+    .unwrap();
+    let expected = vec![
+        "Bare entry",
+        "Foreign entry",
+        "Mine entry",
+        "Unattributed entry",
+    ];
+    for cmd_name in ["search", "list"] {
+        assert_eq!(
+            owner_filter_titles(&home, &proj, cmd_name, &[]),
+            expected,
+            "{cmd_name}"
+        );
+    }
+}

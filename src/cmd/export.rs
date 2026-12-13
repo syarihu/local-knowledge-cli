@@ -586,6 +586,7 @@ fn export_to_dir(
             None,
             None,
             None,
+            None,
             100,
         )?
     } else {
