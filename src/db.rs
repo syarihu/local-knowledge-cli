@@ -3775,6 +3775,27 @@ mod tests {
             titles.sort();
             assert_eq!(titles, vec!["note for example/foo", "note for foo"]);
         }
+        // `dy` is two characters (too short for trigram FTS), names no keyword, and
+        // appears only in the content (`body`), so only the LIKE path can match it.
+        let mut titles: Vec<String> = search_entries(
+            &conn,
+            "dy",
+            false,
+            None,
+            None,
+            None,
+            None,
+            None,
+            Some(&filter),
+            None,
+            20,
+        )
+        .unwrap()
+        .into_iter()
+        .map(|e| e.title)
+        .collect();
+        titles.sort();
+        assert_eq!(titles, vec!["note for example/foo", "note for foo"]);
     }
 
     #[test]
