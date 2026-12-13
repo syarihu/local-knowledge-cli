@@ -5944,11 +5944,11 @@ fn setup_owner_filter_fixture() -> (tempfile::TempDir, tempfile::TempDir) {
             "--content",
             "ownerprobe body",
         ]);
-        match project {
-            Some(p) => cmd.args(["--project", p]),
-            None => cmd.args(["--project", ""]),
-        };
+        if let Some(p) = project {
+            cmd.args(["--project", p]);
+        }
         let out = cmd
+            .arg("--json")
             .current_dir(proj.path())
             .env("HOME", home.path())
             .env("LK_PROJECT", "example/foo")
@@ -5959,6 +5959,24 @@ fn setup_owner_filter_fixture() -> (tempfile::TempDir, tempfile::TempDir) {
             "{}",
             String::from_utf8_lossy(&out.stderr)
         );
+        // `add` always records a project (it falls back to the detected key), so the
+        // unattributed entry is cleared afterwards to reach a NULL `project`.
+        if project.is_none() {
+            let added: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+            let uid = added["uid"].as_str().unwrap();
+            let out = lk_bin()
+                .args(["edit", uid, "--project", ""])
+                .current_dir(proj.path())
+                .env("HOME", home.path())
+                .env("LK_PROJECT", "example/foo")
+                .output()
+                .unwrap();
+            assert!(
+                out.status.success(),
+                "{}",
+                String::from_utf8_lossy(&out.stderr)
+            );
+        }
     }
     (home, proj)
 }
