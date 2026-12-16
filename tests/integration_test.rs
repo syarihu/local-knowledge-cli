@@ -783,14 +783,10 @@ Another section with multiple blank lines.
 #[test]
 fn test_add_and_get() {
     let dir = setup_temp_project();
-    lk_bin()
-        .arg("init")
-        .current_dir(dir.path())
-        .output()
-        .unwrap();
+    lk_in(dir.path()).arg("init").output().unwrap();
 
     // Add an entry
-    let output = lk_bin()
+    let output = lk_in(dir.path())
         .args([
             "add",
             "Test Entry",
@@ -800,7 +796,6 @@ fn test_add_and_get() {
             "This is test content.",
             "--json",
         ])
-        .current_dir(dir.path())
         .output()
         .unwrap();
     assert!(output.status.success());
@@ -810,9 +805,8 @@ fn test_add_and_get() {
     assert!(id > 0);
 
     // Get the entry
-    let output = lk_bin()
+    let output = lk_in(dir.path())
         .args(["get", &id.to_string(), "--json"])
-        .current_dir(dir.path())
         .output()
         .unwrap();
     assert!(output.status.success());
@@ -839,13 +833,9 @@ fn test_add_and_get() {
 #[test]
 fn test_search() {
     let dir = setup_temp_project();
-    lk_bin()
-        .arg("init")
-        .current_dir(dir.path())
-        .output()
-        .unwrap();
+    lk_in(dir.path()).arg("init").output().unwrap();
 
-    lk_bin()
+    lk_in(dir.path())
         .args([
             "add",
             "OAuth Login",
@@ -854,14 +844,12 @@ fn test_search() {
             "--content",
             "OAuth 2.0 with PKCE flow.",
         ])
-        .current_dir(dir.path())
         .output()
         .unwrap();
 
     // Search by keyword
-    let output = lk_bin()
+    let output = lk_in(dir.path())
         .args(["search", "oauth", "--json"])
-        .current_dir(dir.path())
         .output()
         .unwrap();
     assert!(output.status.success());
@@ -911,14 +899,10 @@ fn test_search_with_japanese_sentence_query() {
 #[test]
 fn test_add_with_status() {
     let dir = setup_temp_project();
-    lk_bin()
-        .arg("init")
-        .current_dir(dir.path())
-        .output()
-        .unwrap();
+    lk_in(dir.path()).arg("init").output().unwrap();
 
     // Add an entry with an explicit initial status
-    let output = lk_bin()
+    let output = lk_in(dir.path())
         .args([
             "add",
             "Deferred plan",
@@ -930,7 +914,6 @@ fn test_add_with_status() {
             "Do this later.",
             "--json",
         ])
-        .current_dir(dir.path())
         .output()
         .unwrap();
     assert!(output.status.success());
@@ -938,9 +921,8 @@ fn test_add_with_status() {
     let id = result["id"].as_i64().unwrap();
 
     // The stored entry carries the requested status
-    let output = lk_bin()
+    let output = lk_in(dir.path())
         .args(["get", &id.to_string(), "--json"])
-        .current_dir(dir.path())
         .output()
         .unwrap();
     let entry: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
@@ -950,15 +932,10 @@ fn test_add_with_status() {
 #[test]
 fn test_add_rejects_invalid_status() {
     let dir = setup_temp_project();
-    lk_bin()
-        .arg("init")
-        .current_dir(dir.path())
-        .output()
-        .unwrap();
+    lk_in(dir.path()).arg("init").output().unwrap();
 
-    let output = lk_bin()
+    let output = lk_in(dir.path())
         .args(["add", "Bad status", "--status", "bogus", "--content", "x"])
-        .current_dir(dir.path())
         .output()
         .unwrap();
     assert!(!output.status.success());
@@ -969,14 +946,10 @@ fn test_add_rejects_invalid_status() {
 #[test]
 fn test_search_status_filter() {
     let dir = setup_temp_project();
-    lk_bin()
-        .arg("init")
-        .current_dir(dir.path())
-        .output()
-        .unwrap();
+    lk_in(dir.path()).arg("init").output().unwrap();
 
     // Two entries sharing a keyword but with different statuses
-    lk_bin()
+    lk_in(dir.path())
         .args([
             "add",
             "Plan to migrate auth",
@@ -989,10 +962,9 @@ fn test_search_status_filter() {
             "--content",
             "Open plan item.",
         ])
-        .current_dir(dir.path())
         .output()
         .unwrap();
-    lk_bin()
+    lk_in(dir.path())
         .args([
             "add",
             "Auth migration finished",
@@ -1005,14 +977,12 @@ fn test_search_status_filter() {
             "--content",
             "Closed plan item.",
         ])
-        .current_dir(dir.path())
         .output()
         .unwrap();
 
     // Filtering by status returns only the open plan
-    let output = lk_bin()
+    let output = lk_in(dir.path())
         .args(["search", "auth", "--status", "proposed", "--json"])
-        .current_dir(dir.path())
         .output()
         .unwrap();
     assert!(output.status.success());
@@ -1025,14 +995,10 @@ fn test_search_status_filter() {
 #[test]
 fn test_add_with_status_reports_status_in_json() {
     let dir = setup_temp_project();
-    lk_bin()
-        .arg("init")
-        .current_dir(dir.path())
-        .output()
-        .unwrap();
+    lk_in(dir.path()).arg("init").output().unwrap();
 
     // The add --json response echoes the stored status (no follow-up get needed)
-    let output = lk_bin()
+    let output = lk_in(dir.path())
         .args([
             "add",
             "Has status",
@@ -1042,7 +1008,6 @@ fn test_add_with_status_reports_status_in_json() {
             "x",
             "--json",
         ])
-        .current_dir(dir.path())
         .output()
         .unwrap();
     let result: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
@@ -1050,7 +1015,7 @@ fn test_add_with_status_reports_status_in_json() {
 
     // Default status (no --status) reports "active". An unrelated title needs no
     // --force: nothing short of a same or all-but-identical title is refused.
-    let output = lk_bin()
+    let output = lk_in(dir.path())
         .args([
             "add",
             "Completely different topic",
@@ -1058,7 +1023,6 @@ fn test_add_with_status_reports_status_in_json() {
             "unrelated body",
             "--json",
         ])
-        .current_dir(dir.path())
         .output()
         .unwrap();
     let result: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
@@ -1110,16 +1074,11 @@ fn test_search_status_combined_with_category() {
 #[test]
 fn test_search_rejects_invalid_status() {
     let dir = setup_temp_project();
-    lk_bin()
-        .arg("init")
-        .current_dir(dir.path())
-        .output()
-        .unwrap();
+    lk_in(dir.path()).arg("init").output().unwrap();
 
     // A typo'd status must error loudly rather than silently returning 0 results
-    let output = lk_bin()
+    let output = lk_in(dir.path())
         .args(["search", "anything", "--status", "bogus"])
-        .current_dir(dir.path())
         .output()
         .unwrap();
     assert!(!output.status.success());
@@ -1130,16 +1089,11 @@ fn test_search_rejects_invalid_status() {
 #[test]
 fn test_list_rejects_invalid_status() {
     let dir = setup_temp_project();
-    lk_bin()
-        .arg("init")
-        .current_dir(dir.path())
-        .output()
-        .unwrap();
+    lk_in(dir.path()).arg("init").output().unwrap();
 
     // `lk list --status bogus` must error, not silently return an empty list
-    let output = lk_bin()
+    let output = lk_in(dir.path())
         .args(["list", "--status", "bogus"])
-        .current_dir(dir.path())
         .output()
         .unwrap();
     assert!(!output.status.success());
@@ -1150,17 +1104,12 @@ fn test_list_rejects_invalid_status() {
 #[test]
 fn test_edit_invalid_status_validated_before_target() {
     let dir = setup_temp_project();
-    lk_bin()
-        .arg("init")
-        .current_dir(dir.path())
-        .output()
-        .unwrap();
+    lk_in(dir.path()).arg("init").output().unwrap();
 
     // Status is validated before the target is resolved: even for a nonexistent id,
     // a bad status reports "Invalid status" (not a "not found" error).
-    let output = lk_bin()
+    let output = lk_in(dir.path())
         .args(["edit", "99999", "--status", "bogus"])
-        .current_dir(dir.path())
         .output()
         .unwrap();
     assert!(!output.status.success());
@@ -1237,13 +1186,9 @@ fn test_search_status_filter_user_scope_merged() {
 #[test]
 fn test_delete() {
     let dir = setup_temp_project();
-    lk_bin()
-        .arg("init")
-        .current_dir(dir.path())
-        .output()
-        .unwrap();
+    lk_in(dir.path()).arg("init").output().unwrap();
 
-    let output = lk_bin()
+    let output = lk_in(dir.path())
         .args([
             "add",
             "To Delete",
@@ -1251,24 +1196,21 @@ fn test_delete() {
             "Will be deleted.",
             "--json",
         ])
-        .current_dir(dir.path())
         .output()
         .unwrap();
     let result: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
     let id = result["id"].as_i64().unwrap();
 
     // Delete (with -y to skip confirmation)
-    let output = lk_bin()
+    let output = lk_in(dir.path())
         .args(["delete", &id.to_string(), "-y"])
-        .current_dir(dir.path())
         .output()
         .unwrap();
     assert!(output.status.success());
 
     // Verify it's gone
-    let output = lk_bin()
+    let output = lk_in(dir.path())
         .args(["get", &id.to_string()])
-        .current_dir(dir.path())
         .output()
         .unwrap();
     assert!(!output.status.success());
@@ -1277,11 +1219,7 @@ fn test_delete() {
 #[test]
 fn test_import_and_sync() {
     let dir = setup_temp_project();
-    lk_bin()
-        .arg("init")
-        .current_dir(dir.path())
-        .output()
-        .unwrap();
+    lk_in(dir.path()).arg("init").output().unwrap();
 
     // Create a knowledge file
     let arch_dir = dir.path().join(".knowledge/architecture");
@@ -1297,20 +1235,15 @@ fn test_import_and_sync() {
     .unwrap();
 
     // Sync
-    let output = lk_bin()
-        .args(["sync", "--json"])
-        .current_dir(dir.path())
-        .output()
-        .unwrap();
+    let output = lk_in(dir.path()).args(["sync", "--json"]).output().unwrap();
     assert!(output.status.success());
 
     let stats: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
     assert!(stats["added"].as_i64().unwrap() > 0);
 
     // Verify entry is searchable
-    let output = lk_bin()
+    let output = lk_in(dir.path())
         .args(["search", "token", "--json"])
-        .current_dir(dir.path())
         .output()
         .unwrap();
     let results: Vec<serde_json::Value> = serde_json::from_slice(&output.stdout).unwrap();
@@ -1320,14 +1253,10 @@ fn test_import_and_sync() {
 #[test]
 fn test_export() {
     let dir = setup_temp_project();
-    lk_bin()
-        .arg("init")
-        .current_dir(dir.path())
-        .output()
-        .unwrap();
+    lk_in(dir.path()).arg("init").output().unwrap();
 
     // Add local entries
-    lk_bin()
+    lk_in(dir.path())
         .args([
             "add",
             "Local Fact",
@@ -1336,16 +1265,11 @@ fn test_export() {
             "--content",
             "A locally discovered fact.",
         ])
-        .current_dir(dir.path())
         .output()
         .unwrap();
 
     // Export
-    let output = lk_bin()
-        .args(["export"])
-        .current_dir(dir.path())
-        .output()
-        .unwrap();
+    let output = lk_in(dir.path()).args(["export"]).output().unwrap();
     assert!(output.status.success());
 
     // Check exported files exist
@@ -1364,11 +1288,7 @@ fn test_export() {
 #[test]
 fn test_add_does_not_flag_unrelated_entries() {
     let dir = setup_temp_project();
-    lk_bin()
-        .arg("init")
-        .current_dir(dir.path())
-        .output()
-        .unwrap();
+    lk_in(dir.path()).arg("init").output().unwrap();
 
     for (title, content) in [
         (
@@ -1380,9 +1300,8 @@ fn test_add_does_not_flag_unrelated_entries() {
             "Regenerate baselines and review the diff.",
         ),
     ] {
-        let output = lk_bin()
+        let output = lk_in(dir.path())
             .args(["add", title, "--content", content, "--json"])
-            .current_dir(dir.path())
             .output()
             .unwrap();
         let result: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
@@ -1401,19 +1320,14 @@ fn test_add_does_not_flag_unrelated_entries() {
 #[test]
 fn test_add_blocks_same_title() {
     let dir = setup_temp_project();
-    lk_bin()
-        .arg("init")
-        .current_dir(dir.path())
-        .output()
-        .unwrap();
-    lk_bin()
+    lk_in(dir.path()).arg("init").output().unwrap();
+    lk_in(dir.path())
         .args(["add", "Export group naming", "--content", "body", "--json"])
-        .current_dir(dir.path())
         .output()
         .unwrap();
 
     // Same title, differing only in case and spacing.
-    let output = lk_bin()
+    let output = lk_in(dir.path())
         .args([
             "add",
             "export  group naming",
@@ -1421,7 +1335,6 @@ fn test_add_blocks_same_title() {
             "other",
             "--json",
         ])
-        .current_dir(dir.path())
         .output()
         .unwrap();
     let result: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
@@ -1430,7 +1343,7 @@ fn test_add_blocks_same_title() {
     assert_eq!(result["similar_entries"][0]["match_reason"], "same-title");
 
     // --force still overrides it.
-    let forced = lk_bin()
+    let forced = lk_in(dir.path())
         .args([
             "add",
             "export  group naming",
@@ -1439,7 +1352,6 @@ fn test_add_blocks_same_title() {
             "--force",
             "--json",
         ])
-        .current_dir(dir.path())
         .output()
         .unwrap();
     let forced: serde_json::Value = serde_json::from_slice(&forced.stdout).unwrap();
@@ -1456,15 +1368,11 @@ fn test_add_blocks_same_title() {
 #[test]
 fn test_add_block_reports_only_the_blocking_entries() {
     let dir = setup_temp_project();
-    lk_bin()
-        .arg("init")
-        .current_dir(dir.path())
-        .output()
-        .unwrap();
+    lk_in(dir.path()).arg("init").output().unwrap();
     // Filler so document frequencies are realistic; below ~4 entries the df cap
     // zeroes every keyword and no keyword-only hit can occur at all.
     for i in 0..6 {
-        lk_bin()
+        lk_in(dir.path())
             .args([
                 "add",
                 &format!("Filler topic {i}"),
@@ -1473,12 +1381,11 @@ fn test_add_block_reports_only_the_blocking_entries() {
                 "--content",
                 "x",
             ])
-            .current_dir(dir.path())
             .output()
             .unwrap();
     }
     // The entry that will block, on title alone.
-    lk_bin()
+    lk_in(dir.path())
         .args([
             "add",
             "Alpha beta gamma delta",
@@ -1487,11 +1394,10 @@ fn test_add_block_reports_only_the_blocking_entries() {
             "--content",
             "the blocking one",
         ])
-        .current_dir(dir.path())
         .output()
         .unwrap();
     // An unrelated entry that will match on keywords only.
-    lk_bin()
+    lk_in(dir.path())
         .args([
             "add",
             "Completely different subject here",
@@ -1500,11 +1406,10 @@ fn test_add_block_reports_only_the_blocking_entries() {
             "--content",
             "shares only keywords",
         ])
-        .current_dir(dir.path())
         .output()
         .unwrap();
 
-    let output = lk_bin()
+    let output = lk_in(dir.path())
         .args([
             "add",
             "Alpha beta gamma delta",
@@ -1514,7 +1419,6 @@ fn test_add_block_reports_only_the_blocking_entries() {
             "dupe",
             "--json",
         ])
-        .current_dir(dir.path())
         .output()
         .unwrap();
     let result: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
@@ -1541,12 +1445,8 @@ fn test_add_block_reports_only_the_blocking_entries() {
 #[test]
 fn test_add_reports_possibly_related_but_still_adds() {
     let dir = setup_temp_project();
-    lk_bin()
-        .arg("init")
-        .current_dir(dir.path())
-        .output()
-        .unwrap();
-    lk_bin()
+    lk_in(dir.path()).arg("init").output().unwrap();
+    lk_in(dir.path())
         .args([
             "add",
             "Export group name bug",
@@ -1556,11 +1456,10 @@ fn test_add_reports_possibly_related_but_still_adds() {
             "The first user keyword is not used as the group name.",
             "--json",
         ])
-        .current_dir(dir.path())
         .output()
         .unwrap();
 
-    let output = lk_bin()
+    let output = lk_in(dir.path())
         .args([
             "add",
             "Export group name bug follow-up",
@@ -1570,7 +1469,6 @@ fn test_add_reports_possibly_related_but_still_adds() {
             "Remaining work after the first fix.",
             "--json",
         ])
-        .current_dir(dir.path())
         .output()
         .unwrap();
     let result: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
@@ -2249,32 +2147,25 @@ fn set_updated_at(db: &std::path::Path, rows: &[(&str, &str)]) {
 }
 
 /// Drive the MCP server over stdio with one JSON-RPC line and return the replies.
+///
+/// `HOME` is pointed at `project`, for the same reason as [`lk_in`]: reads merge the
+/// user scope, so the developer's own store would otherwise leak into the replies.
 fn mcp_request(project: &std::path::Path, request: &str) -> Vec<serde_json::Value> {
-    mcp_request_env(project, None, request)
+    mcp_request_with_home(project, project, request)
 }
 
-/// [`mcp_request`] with `HOME` pointed at a scratch dir, so a test that touches the
-/// user-scope store gets its own instead of the developer's.
+/// [`mcp_request`] with `HOME` pointed at a separate scratch dir, for a test that
+/// puts something in the user-scope store itself.
 fn mcp_request_with_home(
     project: &std::path::Path,
     home: &std::path::Path,
-    request: &str,
-) -> Vec<serde_json::Value> {
-    mcp_request_env(project, Some(home), request)
-}
-
-fn mcp_request_env(
-    project: &std::path::Path,
-    home: Option<&std::path::Path>,
     request: &str,
 ) -> Vec<serde_json::Value> {
     use std::io::Write;
     use std::process::Stdio;
 
     let mut cmd = lk_bin();
-    if let Some(home) = home {
-        cmd.env("HOME", home);
-    }
+    cmd.env("HOME", home);
     let mut child = cmd
         .args(["mcp", "--project", project.to_str().unwrap()])
         .stdin(Stdio::piped())
@@ -2324,11 +2215,7 @@ fn test_mcp_initialize_returns_instructions() {
 #[test]
 fn test_mcp_tool_names_mirror_the_cli_subcommands() {
     let dir = setup_temp_project();
-    lk_bin()
-        .arg("init")
-        .current_dir(dir.path())
-        .output()
-        .unwrap();
+    lk_in(dir.path()).arg("init").output().unwrap();
 
     let names: Vec<String> = mcp_request(
         dir.path(),
@@ -2479,21 +2366,15 @@ fn test_mcp_tool_annotations() {
 #[test]
 fn test_edit_with_no_fields_is_refused_on_both_surfaces() {
     let dir = setup_temp_project();
-    lk_bin()
-        .arg("init")
-        .current_dir(dir.path())
-        .output()
-        .unwrap();
-    lk_bin()
+    lk_in(dir.path()).arg("init").output().unwrap();
+    lk_in(dir.path())
         .args(["add", "Guard test", "--content", "original", "--json"])
-        .current_dir(dir.path())
         .output()
         .unwrap();
 
     // CLI: already guarded.
-    let cli = lk_bin()
+    let cli = lk_in(dir.path())
         .args(["edit", "1", "--json"])
-        .current_dir(dir.path())
         .output()
         .unwrap();
     assert!(!cli.status.success(), "the CLI must refuse an empty edit");
@@ -2521,9 +2402,8 @@ fn test_edit_with_no_fields_is_refused_on_both_surfaces() {
     );
 
     // The entry is untouched either way.
-    let get = lk_bin()
+    let get = lk_in(dir.path())
         .args(["get", "1", "--json"])
-        .current_dir(dir.path())
         .output()
         .unwrap();
     let entry: serde_json::Value = serde_json::from_slice(&get.stdout).unwrap();
@@ -2573,14 +2453,10 @@ fn test_update_help_disclaims_editing() {
 #[test]
 fn test_export_by_ids() {
     let dir = setup_temp_project();
-    lk_bin()
-        .arg("init")
-        .current_dir(dir.path())
-        .output()
-        .unwrap();
+    lk_in(dir.path()).arg("init").output().unwrap();
 
     // Add two entries with distinct titles/keywords to avoid auto-extraction collisions
-    let out1 = lk_bin()
+    let out1 = lk_in(dir.path())
         .args([
             "add",
             "Authentication Flow",
@@ -2590,13 +2466,12 @@ fn test_export_by_ids() {
             "OAuth 2.0 with PKCE flow.",
             "--json",
         ])
-        .current_dir(dir.path())
         .output()
         .unwrap();
     let r1: serde_json::Value = serde_json::from_slice(&out1.stdout).unwrap();
     let id1 = r1["id"].as_i64().unwrap();
 
-    lk_bin()
+    lk_in(dir.path())
         .args([
             "add",
             "Database Migration",
@@ -2606,14 +2481,12 @@ fn test_export_by_ids() {
             "SQLite schema versioning.",
             "--json",
         ])
-        .current_dir(dir.path())
         .output()
         .unwrap();
 
     // Export only the first entry by ID
-    let output = lk_bin()
+    let output = lk_in(dir.path())
         .args(["export", "--ids", &id1.to_string()])
-        .current_dir(dir.path())
         .output()
         .unwrap();
     assert!(output.status.success());
@@ -2621,9 +2494,8 @@ fn test_export_by_ids() {
     assert!(stdout.contains("1 entries"));
 
     // First entry should now be shared
-    let out_shared = lk_bin()
+    let out_shared = lk_in(dir.path())
         .args(["list", "--source", "shared", "--json"])
-        .current_dir(dir.path())
         .output()
         .unwrap();
     let shared: Vec<serde_json::Value> = serde_json::from_slice(&out_shared.stdout).unwrap();
@@ -2633,9 +2505,8 @@ fn test_export_by_ids() {
     );
 
     // Second entry should still be local
-    let out_local = lk_bin()
+    let out_local = lk_in(dir.path())
         .args(["list", "--source", "local", "--json"])
-        .current_dir(dir.path())
         .output()
         .unwrap();
     let local: Vec<serde_json::Value> = serde_json::from_slice(&out_local.stdout).unwrap();
@@ -2695,15 +2566,10 @@ fn test_export_by_query() {
 #[test]
 fn test_stats() {
     let dir = setup_temp_project();
-    lk_bin()
-        .arg("init")
-        .current_dir(dir.path())
-        .output()
-        .unwrap();
+    lk_in(dir.path()).arg("init").output().unwrap();
 
-    let output = lk_bin()
+    let output = lk_in(dir.path())
         .args(["stats", "--json"])
-        .current_dir(dir.path())
         .output()
         .unwrap();
     assert!(output.status.success());
@@ -2718,14 +2584,10 @@ fn test_stats() {
 #[test]
 fn test_keywords_auto_extraction() {
     let dir = setup_temp_project();
-    lk_bin()
-        .arg("init")
-        .current_dir(dir.path())
-        .output()
-        .unwrap();
+    lk_in(dir.path()).arg("init").output().unwrap();
 
     // Add entry without explicit keywords - should auto-extract
-    let output = lk_bin()
+    let output = lk_in(dir.path())
         .args([
             "add",
             "SessionManager Config",
@@ -2733,7 +2595,6 @@ fn test_keywords_auto_extraction() {
             "The SessionManager in src/auth/session.ts handles tokens.",
             "--json",
         ])
-        .current_dir(dir.path())
         .output()
         .unwrap();
     assert!(output.status.success());
@@ -2764,11 +2625,7 @@ fn test_keywords_auto_extraction() {
 #[test]
 fn test_symlink_traversal_blocked() {
     let dir = setup_temp_project();
-    lk_bin()
-        .arg("init")
-        .current_dir(dir.path())
-        .output()
-        .unwrap();
+    lk_in(dir.path()).arg("init").output().unwrap();
 
     // Create a file outside .knowledge/
     let secret_dir = dir.path().join("secrets");
@@ -2784,17 +2641,12 @@ fn test_symlink_traversal_blocked() {
     std::os::unix::fs::symlink(&secret_dir, knowledge_dir.join("evil-link")).unwrap();
 
     // Sync should skip the symlink
-    let output = lk_bin()
-        .args(["sync", "--json"])
-        .current_dir(dir.path())
-        .output()
-        .unwrap();
+    let output = lk_in(dir.path()).args(["sync", "--json"]).output().unwrap();
     assert!(output.status.success());
 
     // The secret should NOT be in the database
-    let output = lk_bin()
+    let output = lk_in(dir.path())
         .args(["search", "secret", "--json"])
-        .current_dir(dir.path())
         .output()
         .unwrap();
     let results: Vec<serde_json::Value> = serde_json::from_slice(&output.stdout).unwrap();
@@ -2804,16 +2656,11 @@ fn test_symlink_traversal_blocked() {
 #[test]
 fn test_supersede() {
     let dir = setup_temp_project();
-    lk_bin()
-        .arg("init")
-        .current_dir(dir.path())
-        .output()
-        .unwrap();
+    lk_in(dir.path()).arg("init").output().unwrap();
 
     // Add two entries
-    let out1 = lk_bin()
+    let out1 = lk_in(dir.path())
         .args(["add", "Old Decision", "--content", "Use REST", "--json"])
-        .current_dir(dir.path())
         .output()
         .unwrap();
     assert!(out1.status.success());
@@ -2821,9 +2668,8 @@ fn test_supersede() {
         .as_i64()
         .unwrap();
 
-    let out2 = lk_bin()
+    let out2 = lk_in(dir.path())
         .args(["add", "New Decision", "--content", "Use gRPC", "--json"])
-        .current_dir(dir.path())
         .output()
         .unwrap();
     assert!(out2.status.success());
@@ -2832,14 +2678,13 @@ fn test_supersede() {
         .unwrap();
 
     // Supersede old with new
-    let output = lk_bin()
+    let output = lk_in(dir.path())
         .args([
             "supersede",
             &old_id.to_string(),
             &new_id.to_string(),
             "--json",
         ])
-        .current_dir(dir.path())
         .output()
         .unwrap();
     assert!(output.status.success());
@@ -2847,9 +2692,8 @@ fn test_supersede() {
     assert_eq!(result["old_status"], "superseded");
 
     // Verify old entry is superseded
-    let output = lk_bin()
+    let output = lk_in(dir.path())
         .args(["get", &old_id.to_string(), "--json"])
-        .current_dir(dir.path())
         .output()
         .unwrap();
     let old_entry: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
@@ -2857,9 +2701,8 @@ fn test_supersede() {
     assert!(old_entry["superseded_by"].is_string());
 
     // Verify new entry has supersedes link
-    let output = lk_bin()
+    let output = lk_in(dir.path())
         .args(["get", &new_id.to_string(), "--json"])
-        .current_dir(dir.path())
         .output()
         .unwrap();
     let new_entry: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
@@ -2876,24 +2719,18 @@ fn test_supersede() {
 #[test]
 fn test_supersede_same_id_rejected() {
     let dir = setup_temp_project();
-    lk_bin()
-        .arg("init")
-        .current_dir(dir.path())
-        .output()
-        .unwrap();
+    lk_in(dir.path()).arg("init").output().unwrap();
 
-    let out = lk_bin()
+    let out = lk_in(dir.path())
         .args(["add", "Entry", "--content", "content", "--json"])
-        .current_dir(dir.path())
         .output()
         .unwrap();
     let id = serde_json::from_slice::<serde_json::Value>(&out.stdout).unwrap()["id"]
         .as_i64()
         .unwrap();
 
-    let output = lk_bin()
+    let output = lk_in(dir.path())
         .args(["supersede", &id.to_string(), &id.to_string()])
-        .current_dir(dir.path())
         .output()
         .unwrap();
     assert!(!output.status.success());
@@ -2960,15 +2797,10 @@ fn test_status_extension() {
 #[test]
 fn test_uid_in_entries() {
     let dir = setup_temp_project();
-    lk_bin()
-        .arg("init")
-        .current_dir(dir.path())
-        .output()
-        .unwrap();
+    lk_in(dir.path()).arg("init").output().unwrap();
 
-    let out = lk_bin()
+    let out = lk_in(dir.path())
         .args(["add", "UID Test", "--content", "content", "--json"])
-        .current_dir(dir.path())
         .output()
         .unwrap();
     assert!(out.status.success());
@@ -2976,9 +2808,8 @@ fn test_uid_in_entries() {
         .as_i64()
         .unwrap();
 
-    let output = lk_bin()
+    let output = lk_in(dir.path())
         .args(["get", &id.to_string(), "--json"])
-        .current_dir(dir.path())
         .output()
         .unwrap();
     let entry: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
@@ -4381,11 +4212,7 @@ fn test_mcp_edit_knowledge_with_recorded_project() {
 #[test]
 fn test_mcp_add_knowledge_blocks_secrets_by_default() {
     let proj = setup_temp_project();
-    lk_bin()
-        .arg("init")
-        .current_dir(proj.path())
-        .output()
-        .unwrap();
+    lk_in(proj.path()).arg("init").output().unwrap();
 
     let replies = mcp_request(
         proj.path(),
@@ -4409,9 +4236,8 @@ fn test_mcp_add_knowledge_blocks_secrets_by_default() {
     assert_eq!(warnings[0]["matched"], "AKIA***");
 
     // Entry was not added to the DB.
-    let get = lk_bin()
+    let get = lk_in(proj.path())
         .args(["get", "1", "--json"])
-        .current_dir(proj.path())
         .output()
         .unwrap();
     assert!(
@@ -4423,11 +4249,7 @@ fn test_mcp_add_knowledge_blocks_secrets_by_default() {
 #[test]
 fn test_mcp_add_knowledge_allows_secrets_with_flag() {
     let proj = setup_temp_project();
-    lk_bin()
-        .arg("init")
-        .current_dir(proj.path())
-        .output()
-        .unwrap();
+    lk_in(proj.path()).arg("init").output().unwrap();
 
     let replies = mcp_request(
         proj.path(),
@@ -4447,9 +4269,8 @@ fn test_mcp_add_knowledge_allows_secrets_with_flag() {
     assert_eq!(out["id"], 1);
 
     // Entry is stored in the DB.
-    let get = lk_bin()
+    let get = lk_in(proj.path())
         .args(["get", "1", "--json"])
-        .current_dir(proj.path())
         .output()
         .unwrap();
     assert!(get.status.success());
@@ -4460,11 +4281,7 @@ fn test_mcp_add_knowledge_allows_secrets_with_flag() {
 #[test]
 fn test_mcp_add_knowledge_honors_config_secret_detection_false() {
     let proj = setup_temp_project();
-    lk_bin()
-        .arg("init")
-        .current_dir(proj.path())
-        .output()
-        .unwrap();
+    lk_in(proj.path()).arg("init").output().unwrap();
 
     // Disable secret_detection in project config.
     let config_path = proj.path().join(".knowledge/config.toml");
@@ -4517,11 +4334,7 @@ fn test_mcp_add_knowledge_user_scope_blocks_secrets() {
 #[test]
 fn test_mcp_add_knowledge_blocks_secret_in_title() {
     let proj = setup_temp_project();
-    lk_bin()
-        .arg("init")
-        .current_dir(proj.path())
-        .output()
-        .unwrap();
+    lk_in(proj.path()).arg("init").output().unwrap();
 
     let replies = mcp_request(
         proj.path(),
@@ -5086,6 +4899,7 @@ fn test_cli_add_blocks_secrets_by_default() {
     lk_bin()
         .arg("init")
         .current_dir(proj.path())
+        .env("HOME", home.path())
         .output()
         .unwrap();
 
@@ -5163,11 +4977,7 @@ fn test_cli_add_user_scope_honors_global_config_false() {
 #[test]
 fn test_cli_add_honors_config_secret_detection_false() {
     let proj = setup_temp_project();
-    lk_bin()
-        .arg("init")
-        .current_dir(proj.path())
-        .output()
-        .unwrap();
+    lk_in(proj.path()).arg("init").output().unwrap();
 
     // Disable secret_detection in project config.
     let config_path = proj.path().join(".knowledge/config.toml");
@@ -5175,7 +4985,7 @@ fn test_cli_add_honors_config_secret_detection_false() {
     config.push_str("\nsecret_detection = false\n");
     std::fs::write(&config_path, config).unwrap();
 
-    let output = lk_bin()
+    let output = lk_in(proj.path())
         .args([
             "add",
             "CLI project secret",
@@ -5183,7 +4993,6 @@ fn test_cli_add_honors_config_secret_detection_false() {
             "aws key is AKIAIOSFODNN7EXAMPLE",
             "--json",
         ])
-        .current_dir(proj.path())
         .output()
         .unwrap();
 
@@ -5419,13 +5228,7 @@ fn test_user_scope_sync_bootstraps_db_from_markdown() {
 #[test]
 fn test_project_export_dir_outside_knowledge_is_dump_only() {
     let dir = setup_temp_project();
-    let run = |args: &[&str]| {
-        lk_bin()
-            .args(args)
-            .current_dir(dir.path())
-            .output()
-            .unwrap()
-    };
+    let run = |args: &[&str]| lk_in(dir.path()).args(args).output().unwrap();
     assert!(run(&["init"]).status.success());
     assert!(
         run(&["add", "p dump", "--keywords", "pd", "--content", "body"])
@@ -5458,14 +5261,10 @@ fn test_project_export_dir_outside_knowledge_is_dump_only() {
 #[test]
 fn test_add_manual_keywords_are_authoritative() {
     let dir = setup_temp_project();
-    lk_bin()
-        .arg("init")
-        .current_dir(dir.path())
-        .output()
-        .unwrap();
+    lk_in(dir.path()).arg("init").output().unwrap();
 
     // Content is full of extractable words, but the manual keywords must win.
-    let output = lk_bin()
+    let output = lk_in(dir.path())
         .args([
             "add",
             "SessionManager token refresh",
@@ -5475,7 +5274,6 @@ fn test_add_manual_keywords_are_authoritative() {
             "The SessionManager component refreshes access tokens through the gateway before expiry.",
             "--json",
         ])
-        .current_dir(dir.path())
         .output()
         .unwrap();
     assert!(output.status.success());
@@ -5497,20 +5295,15 @@ fn test_add_manual_keywords_are_authoritative() {
 #[test]
 fn test_auto_keywords_are_capped() {
     let dir = setup_temp_project();
-    lk_bin()
-        .arg("init")
-        .current_dir(dir.path())
-        .output()
-        .unwrap();
+    lk_in(dir.path()).arg("init").output().unwrap();
 
     // 30 distinct candidate words, no manual keywords
     let content: String = (0..30)
         .map(|i| format!("uniqueword{i:02}"))
         .collect::<Vec<_>>()
         .join(" ");
-    let output = lk_bin()
+    let output = lk_in(dir.path())
         .args(["add", "Capped entry", "--content", &content, "--json"])
-        .current_dir(dir.path())
         .output()
         .unwrap();
     assert!(output.status.success());
@@ -5526,18 +5319,14 @@ fn test_auto_keywords_are_capped() {
 #[test]
 fn test_keywords_regen() {
     let dir = setup_temp_project();
-    lk_bin()
-        .arg("init")
-        .current_dir(dir.path())
-        .output()
-        .unwrap();
+    lk_in(dir.path()).arg("init").output().unwrap();
 
     // A noisy entry: 20 keywords (> default threshold of 15)
     let noisy_kws: String = (0..20)
         .map(|i| format!("noisykeyword{i:02}"))
         .collect::<Vec<_>>()
         .join(",");
-    let output = lk_bin()
+    let output = lk_in(dir.path())
         .args([
             "add",
             "Webhook retry design",
@@ -5547,14 +5336,13 @@ fn test_keywords_regen() {
             "Webhook delivery retries use exponential backoff with a dead letter queue.",
             "--json",
         ])
-        .current_dir(dir.path())
         .output()
         .unwrap();
     let noisy: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
     let noisy_id = noisy["id"].as_i64().unwrap();
 
     // A curated entry: few keywords, must be left alone
-    let output = lk_bin()
+    let output = lk_in(dir.path())
         .args([
             "add",
             "Cache invalidation strategy",
@@ -5564,16 +5352,14 @@ fn test_keywords_regen() {
             "Entries expire via TTL; explicit invalidation happens on write.",
             "--json",
         ])
-        .current_dir(dir.path())
         .output()
         .unwrap();
     let curated: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
     let curated_id = curated["id"].as_i64().unwrap();
 
     // Dry run first: reports the noisy entry but does not write
-    let output = lk_bin()
+    let output = lk_in(dir.path())
         .args(["keywords", "--regen", "--dry-run", "--json"])
-        .current_dir(dir.path())
         .output()
         .unwrap();
     assert!(output.status.success());
@@ -5581,9 +5367,8 @@ fn test_keywords_regen() {
     assert_eq!(dry["dry_run"], true);
     assert_eq!(dry["regenerated"], 1);
 
-    let output = lk_bin()
+    let output = lk_in(dir.path())
         .args(["get", &noisy_id.to_string(), "--json"])
-        .current_dir(dir.path())
         .output()
         .unwrap();
     let entry: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
@@ -5595,18 +5380,16 @@ fn test_keywords_regen() {
     let updated_at_before = entry["updated_at"].as_str().unwrap().to_string();
 
     // Real run: noisy entry is regenerated, curated entry untouched
-    let output = lk_bin()
+    let output = lk_in(dir.path())
         .args(["keywords", "--regen", "--json"])
-        .current_dir(dir.path())
         .output()
         .unwrap();
     assert!(output.status.success());
     let regen: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
     assert_eq!(regen["regenerated"], 1);
 
-    let output = lk_bin()
+    let output = lk_in(dir.path())
         .args(["get", &noisy_id.to_string(), "--json"])
-        .current_dir(dir.path())
         .output()
         .unwrap();
     let entry: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
@@ -5628,9 +5411,8 @@ fn test_keywords_regen() {
         "regen must not bump updated_at"
     );
 
-    let output = lk_bin()
+    let output = lk_in(dir.path())
         .args(["get", &curated_id.to_string(), "--json"])
-        .current_dir(dir.path())
         .output()
         .unwrap();
     let entry: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
