@@ -112,6 +112,43 @@ impl ProjectFilter {
     }
 }
 
+/// Limits user-scope reads to entries recorded against the current repo owner.
+///
+/// User-scope entries are shared by every project, so a search in one owner's repo
+/// would otherwise surface entries recorded against another owner's repos. The owner
+/// is the FIRST segment of a project key (`group/sub/repo` -> `group`). Entries with
+/// no project, or a bare repo name (no owner is known), stay visible.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OwnerFilter(String);
+
+impl OwnerFilter {
+    /// Build from the current project key; `None` when the key has no owner.
+    pub fn for_project_key(key: &str) -> Option<Self> {
+        let (owner, _) = key.split_once('/')?;
+        (!owner.is_empty()).then(|| OwnerFilter(owner.to_string()))
+    }
+
+    /// The owner compared against, for the SQL parameter.
+    pub fn owner(&self) -> &str {
+        &self.0
+    }
+
+    /// Whether a stored project is visible. Kept in step with the SQL in
+    /// `append_filters` — `test_owner_filter_sql_and_rust_agree` pins them together,
+    /// since `search` filters in SQL (to keep `LIMIT` meaningful) while `list`
+    /// filters in Rust. Owners compare ASCII case-insensitively (GitHub owners are
+    /// case-insensitive).
+    pub fn allows(&self, project: Option<&str>) -> bool {
+        let Some(project) = project else {
+            return true;
+        };
+        match project.split_once('/') {
+            None => true,
+            Some((owner, _)) => owner.eq_ignore_ascii_case(&self.0),
+        }
+    }
+}
+
 /// Search over-fetch margin: each query reads `limit + this` candidate rows so that
 /// progressive id/title dedup can still fill `limit` after dropping duplicates, while
 /// a bounded SQL `LIMIT` preserves SQLite's top-N optimization (no full sort of the
@@ -765,6 +802,7 @@ fn prefer_project_key(
 
 /// Append the optional `WHERE` fragments shared by the search paths and the
 /// ambiguity lookup, keeping one definition of what each filter means.
+#[allow(clippy::too_many_arguments)]
 fn append_filters(
     sql: &mut String,
     params: &mut Vec<Box<dyn rusqlite::types::ToSql>>,
@@ -773,6 +811,7 @@ fn append_filters(
     status: Option<&str>,
     since: Option<&str>,
     project: Option<&ProjectFilter>,
+    owner: Option<&OwnerFilter>,
 ) {
     if let Some(cat) = category {
         let idx = params.len() + 1;
@@ -809,6 +848,16 @@ fn append_filters(
         }
         params.push(Box::new(pf.key().to_string()));
     }
+    if let Some(of) = owner {
+        let idx = params.len() + 1;
+        // `LIKE` is avoided on purpose: an owner may contain `_`, which is a wildcard.
+        // `lower()` only folds ASCII in SQLite, matching `eq_ignore_ascii_case`.
+        sql.push_str(&format!(
+            " AND (e.project IS NULL OR instr(e.project, '/') = 0 \
+             OR lower(substr(e.project, 1, instr(e.project, '/') - 1)) = lower(?{idx}))"
+        ));
+        params.push(Box::new(of.owner().to_string()));
+    }
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -821,6 +870,8 @@ pub fn search_entries(
     status: Option<&str>,
     since: Option<&str>,
     project: Option<&ProjectFilter>,
+    // Hides entries recorded against another owner; see [`OwnerFilter`].
+    owner: Option<&OwnerFilter>,
     // The caller's current project: among rows the query ranked equally, those
     // recorded against it sort first. Part of each `ORDER BY` (see
     // `prefer_project_key`), so it survives `LIMIT` and the title dedup.
@@ -874,6 +925,7 @@ pub fn search_entries(
             status,
             since,
             project,
+            owner,
         );
         let prefer = prefer_project_key(&mut param_values, prefer_project);
         sql.push_str(&format!(" ORDER BY {prefer}e.updated_at DESC LIMIT ?"));
@@ -914,6 +966,7 @@ pub fn search_entries(
             status,
             since,
             project,
+            owner,
         );
         // Bounded over-fetch: `fetch_limit` keeps SQLite's top-N optimization, and the
         // Rust-side dedup + early break below collects `limit` UNIQUE (id+title) rows,
@@ -1010,6 +1063,7 @@ pub fn search_entries(
                     status,
                     since,
                     project,
+                    owner,
                 );
                 // Bounded over-fetch; the rows are deduped and cut to `limit` below.
                 let prefer = prefer_project_key(&mut kw_params, prefer_project);
@@ -1056,6 +1110,7 @@ pub fn search_entries(
                     status,
                     since,
                     project,
+                    owner,
                 );
                 let prefer = prefer_project_key(&mut like_params, prefer_project);
                 like_sql.push_str(&format!(" ORDER BY {prefer}e.updated_at DESC LIMIT ?"));
@@ -1122,7 +1177,16 @@ pub fn distinct_projects_for(
     let mut sql =
         "SELECT DISTINCT e.project FROM entries e WHERE e.project IS NOT NULL".to_string();
     let mut params: Vec<Box<dyn rusqlite::types::ToSql>> = Vec::new();
-    append_filters(&mut sql, &mut params, None, None, None, None, Some(filter));
+    append_filters(
+        &mut sql,
+        &mut params,
+        None,
+        None,
+        None,
+        None,
+        Some(filter),
+        None,
+    );
     sql.push_str(" ORDER BY e.project LIMIT ?");
     params.push(Box::new(i64::try_from(limit).unwrap_or(i64::MAX)));
 
@@ -1970,7 +2034,7 @@ mod tests {
         .unwrap();
 
         let results = search_entries(
-            &conn, "OAuth", false, None, None, None, None, None, None, 10,
+            &conn, "OAuth", false, None, None, None, None, None, None, None, 10,
         )
         .unwrap();
         assert!(!results.is_empty());
@@ -2012,6 +2076,7 @@ mod tests {
             &conn,
             "how does the auth middleware refresh a token",
             false,
+            None,
             None,
             None,
             None,
@@ -2073,6 +2138,7 @@ mod tests {
             &conn,
             "トークン スキーマ",
             false,
+            None,
             None,
             None,
             None,
@@ -2153,7 +2219,7 @@ mod tests {
         .unwrap();
 
         let results = search_entries(
-            &conn, "needle", false, None, None, None, None, None, None, 3,
+            &conn, "needle", false, None, None, None, None, None, None, None, 3,
         )
         .unwrap();
         assert_eq!(
@@ -2183,7 +2249,7 @@ mod tests {
         .unwrap();
         assert!(
             search_entries(
-                &conn, "needle", false, None, None, None, None, None, None, 0
+                &conn, "needle", false, None, None, None, None, None, None, None, 0
             )
             .unwrap()
             .is_empty()
@@ -2217,6 +2283,7 @@ mod tests {
                 None,
                 None,
                 None,
+                None,
                 5
             )
             .unwrap()
@@ -2227,6 +2294,7 @@ mod tests {
                 &conn,
                 "  --  __ ",
                 true,
+                None,
                 None,
                 None,
                 None,
@@ -2255,8 +2323,10 @@ mod tests {
         )
         .unwrap();
 
-        let results =
-            search_entries(&conn, "mykey", true, None, None, None, None, None, None, 10).unwrap();
+        let results = search_entries(
+            &conn, "mykey", true, None, None, None, None, None, None, None, 10,
+        )
+        .unwrap();
         assert_eq!(results.len(), 1);
         assert_eq!(results[0].title, "A");
     }
@@ -2313,6 +2383,7 @@ mod tests {
             None,
             None,
             None,
+            None,
             10,
         )
         .unwrap();
@@ -2327,6 +2398,7 @@ mod tests {
             None,
             None,
             Some("accepted"),
+            None,
             None,
             None,
             None,
@@ -2347,6 +2419,7 @@ mod tests {
             None,
             None,
             None,
+            None,
             10,
         )
         .unwrap();
@@ -2355,7 +2428,7 @@ mod tests {
 
         // No status filter returns both
         let r = search_entries(
-            &conn, "OAuth", false, None, None, None, None, None, None, 10,
+            &conn, "OAuth", false, None, None, None, None, None, None, None, 10,
         )
         .unwrap();
         assert_eq!(r.len(), 2);
@@ -2431,6 +2504,7 @@ mod tests {
             None,
             None,
             None,
+            None,
             10,
         )
         .unwrap();
@@ -2438,8 +2512,10 @@ mod tests {
         assert_eq!(results[0].title, "認証フロー");
 
         // 2-char Japanese query falls back to LIKE
-        let results =
-            search_entries(&conn, "認証", false, None, None, None, None, None, None, 10).unwrap();
+        let results = search_entries(
+            &conn, "認証", false, None, None, None, None, None, None, None, 10,
+        )
+        .unwrap();
         assert!(
             !results.is_empty(),
             "LIKE fallback should match 2-char Japanese"
@@ -2451,6 +2527,7 @@ mod tests {
             &conn,
             "レート制限",
             false,
+            None,
             None,
             None,
             None,
@@ -3188,6 +3265,7 @@ mod tests {
             None,
             None,
             None,
+            None,
             Some("syarihu/here"),
             1,
         )
@@ -3240,8 +3318,10 @@ mod tests {
         set_updated_at(&conn, by_keyword, "2020-01-01T00:00:00");
         set_updated_at(&conn, like_only, "2030-01-01T00:00:00");
 
-        let hits =
-            search_entries(&conn, "認証", false, None, None, None, None, None, None, 1).unwrap();
+        let hits = search_entries(
+            &conn, "認証", false, None, None, None, None, None, None, None, 1,
+        )
+        .unwrap();
         assert_eq!(hits.len(), 1);
         assert_eq!(
             hits[0].id, by_keyword,
@@ -3297,6 +3377,7 @@ mod tests {
             &conn,
             "認証",
             false,
+            None,
             None,
             None,
             None,
@@ -3371,6 +3452,7 @@ mod tests {
                 None,
                 None,
                 None,
+                None,
                 Some("syarihu/here"),
                 1,
             )
@@ -3402,6 +3484,7 @@ mod tests {
             None,
             Some(&exact),
             None,
+            None,
             10,
         )
         .unwrap();
@@ -3418,6 +3501,7 @@ mod tests {
             None,
             None,
             Some(&bare),
+            None,
             None,
             10,
         )
@@ -3446,6 +3530,7 @@ mod tests {
             None,
             Some(&hit),
             None,
+            None,
             10,
         )
         .unwrap();
@@ -3468,6 +3553,7 @@ mod tests {
             None,
             None,
             Some(&miss),
+            None,
             None,
             10,
         )
@@ -3505,6 +3591,7 @@ mod tests {
                 None,
                 Some(&filter),
                 None,
+                None,
                 10,
             )
             .unwrap()
@@ -3520,6 +3607,195 @@ mod tests {
             via_rust.sort();
             assert_eq!(via_sql, via_rust, "SQL and Rust disagree for {filter:?}");
         }
+    }
+
+    fn seed_owner_projects(conn: &Connection) {
+        for project in [
+            Some("example/foo"),
+            Some("Example/bar"),
+            Some("example2/foo"),
+            Some("other/foo"),
+            Some("foo"),
+            Some("example/sub/repo"),
+            Some("other/sub/repo"),
+            None,
+        ] {
+            add_entry_full(
+                conn,
+                &format!("entry for {}", project.unwrap_or("none")),
+                "shared body text",
+                &[],
+                "",
+                "local",
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                project,
+            )
+            .unwrap();
+        }
+    }
+
+    #[test]
+    fn test_owner_filter_for_project_key() {
+        assert_eq!(
+            OwnerFilter::for_project_key("example/foo"),
+            Some(OwnerFilter("example".to_string()))
+        );
+        assert_eq!(
+            OwnerFilter::for_project_key("group/sub/repo"),
+            Some(OwnerFilter("group".to_string()))
+        );
+        assert_eq!(OwnerFilter::for_project_key("foo"), None);
+        assert_eq!(OwnerFilter::for_project_key("/foo"), None);
+    }
+
+    #[test]
+    fn test_owner_filter_sql_and_rust_agree() {
+        // `search` filters in SQL, `list` in Rust with `allows`; they must not drift.
+        let (conn, _tmp) = setup_test_db();
+        seed_owner_projects(&conn);
+        let all = list_entries(&conn, None).unwrap();
+
+        for key in [
+            "example/foo",
+            "EXAMPLE/foo",
+            "example2/foo",
+            "other/foo",
+            "nobody/foo",
+            "example/sub/repo",
+        ] {
+            let filter = OwnerFilter::for_project_key(key).unwrap();
+            let mut via_sql: Vec<String> = search_entries(
+                &conn,
+                "shared",
+                false,
+                None,
+                None,
+                None,
+                None,
+                None,
+                Some(&filter),
+                None,
+                20,
+            )
+            .unwrap()
+            .into_iter()
+            .map(|e| e.title)
+            .collect();
+            let mut via_rust: Vec<String> = all
+                .iter()
+                .filter(|e| filter.allows(e.project.as_deref()))
+                .map(|e| e.title.clone())
+                .collect();
+            via_sql.sort();
+            via_rust.sort();
+            assert_eq!(via_sql, via_rust, "SQL and Rust disagree for {key}");
+        }
+    }
+
+    #[test]
+    fn test_search_with_owner_filter_drops_other_owner() {
+        let (conn, _tmp) = setup_test_db();
+        seed_owner_projects(&conn);
+        let filter = OwnerFilter::for_project_key("example/foo").unwrap();
+        let mut titles: Vec<String> = search_entries(
+            &conn,
+            "entry",
+            false,
+            None,
+            None,
+            None,
+            None,
+            None,
+            Some(&filter),
+            None,
+            20,
+        )
+        .unwrap()
+        .into_iter()
+        .map(|e| e.title)
+        .collect();
+        titles.sort();
+        assert_eq!(
+            titles,
+            vec![
+                "entry for Example/bar",
+                "entry for example/foo",
+                "entry for example/sub/repo",
+                "entry for foo",
+                "entry for none",
+            ]
+        );
+    }
+
+    #[test]
+    fn test_search_owner_filter_applies_to_keyword_and_like_paths() {
+        let (conn, _tmp) = setup_test_db();
+        for project in ["example/foo", "other/foo", "foo"] {
+            add_entry_full(
+                &conn,
+                &format!("note for {project}"),
+                "body",
+                &["zebra".to_string()],
+                "",
+                "local",
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                Some(project),
+            )
+            .unwrap();
+        }
+        let filter = OwnerFilter::for_project_key("example/foo").unwrap();
+        for keyword_only in [false, true] {
+            let mut titles: Vec<String> = search_entries(
+                &conn,
+                "zebra",
+                keyword_only,
+                None,
+                None,
+                None,
+                None,
+                None,
+                Some(&filter),
+                None,
+                20,
+            )
+            .unwrap()
+            .into_iter()
+            .map(|e| e.title)
+            .collect();
+            titles.sort();
+            assert_eq!(titles, vec!["note for example/foo", "note for foo"]);
+        }
+        // `dy` is two characters (too short for trigram FTS), names no keyword, and
+        // appears only in the content (`body`), so only the LIKE path can match it.
+        let mut titles: Vec<String> = search_entries(
+            &conn,
+            "dy",
+            false,
+            None,
+            None,
+            None,
+            None,
+            None,
+            Some(&filter),
+            None,
+            20,
+        )
+        .unwrap()
+        .into_iter()
+        .map(|e| e.title)
+        .collect();
+        titles.sort();
+        assert_eq!(titles, vec!["note for example/foo", "note for foo"]);
     }
 
     #[test]
@@ -3541,6 +3817,7 @@ mod tests {
                 None,
                 None,
                 Some(&filter),
+                None,
                 None,
                 10,
             )
@@ -3693,6 +3970,7 @@ mod tests {
             None,
             None,
             None,
+            None,
             5,
         )
         .unwrap();
@@ -3819,6 +4097,7 @@ mod tests {
             None,
             None,
             None,
+            None,
             10,
         )
         .unwrap();
@@ -3843,7 +4122,7 @@ mod tests {
 
         // Hyphenated query should still find the entry
         let results = search_entries(
-            &conn, "auth-API", false, None, None, None, None, None, None, 10,
+            &conn, "auth-API", false, None, None, None, None, None, None, None, 10,
         )
         .unwrap();
         assert!(!results.is_empty(), "hyphenated query should find entry");
@@ -3878,7 +4157,7 @@ mod tests {
         .unwrap();
 
         let results = search_entries(
-            &conn, "AuthAPI", false, None, None, None, None, None, None, 10,
+            &conn, "AuthAPI", false, None, None, None, None, None, None, None, 10,
         )
         .unwrap();
         assert!(!results.is_empty(), "CamelCase query should find entries");

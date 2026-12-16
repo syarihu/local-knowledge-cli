@@ -35,6 +35,10 @@ pub fn cmd_list(
         None => None,
     };
     let conns = super::read_connections(scope)?;
+    let owner_filter = super::owner_filter_for(
+        crate::util::current_project_key().as_deref(),
+        project_filter.is_some(),
+    );
 
     // Merge entries across scopes, tagging each with its scope label.
     let mut tagged: Vec<(&'static str, db::Entry)> = Vec::new();
@@ -50,6 +54,12 @@ pub fn cmd_list(
         // to keep `LIMIT` meaningful. `ProjectFilter::matches` is the shared meaning.
         if let Some(pf) = project_filter.as_ref() {
             entries.retain(|e| pf.matches(e.project.as_deref()));
+        }
+        // Only the user DB, which is shared across projects. `search` does the same in SQL.
+        if *label == "user"
+            && let Some(of) = owner_filter.as_ref()
+        {
+            entries.retain(|e| of.allows(e.project.as_deref()));
         }
         for e in entries {
             tagged.push((label, e));

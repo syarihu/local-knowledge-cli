@@ -196,6 +196,9 @@ pub struct GlobalConfig {
     /// Add the lk-instructions import to `~/.claude/CLAUDE.md` (default: true).
     /// The user-scope counterpart of [`Config::claude_md_import`].
     pub claude_md_import: bool,
+    /// Hide user-scope entries recorded against another repo owner's projects when
+    /// reading (default: true). See [`crate::db::OwnerFilter`].
+    pub user_scope_owner_filter: bool,
 }
 
 impl GlobalConfig {
@@ -204,6 +207,7 @@ impl GlobalConfig {
             user_knowledge_dir: home.join(".config").join("lk").join("knowledge"),
             secret_detection: true,
             claude_md_import: true,
+            user_scope_owner_filter: true,
         }
     }
 
@@ -242,6 +246,10 @@ impl GlobalConfig {
                         "claude_md_import" => {
                             config.claude_md_import =
                                 parse_bool(value, key, config.claude_md_import);
+                        }
+                        "user_scope_owner_filter" => {
+                            config.user_scope_owner_filter =
+                                parse_bool(value, key, config.user_scope_owner_filter);
                         }
                         _ => {} // Ignore unknown keys
                     }
@@ -309,6 +317,11 @@ secret_detection = true
 # Set to false when agents read the instructions from the lk-knowledge MCP server.
 # `lk init --global --no-import` sets this for you.
 claude_md_import = true
+
+# When reading, hide user-scope entries recorded against another repo owner's
+# projects (default: true). Entries with no project or a bare repo name stay visible,
+# and `--project owner/repo` bypasses the filter. Set to false to see everything.
+user_scope_owner_filter = true
 ";
 
 /// Set a boolean key in one of lk's line-based config files, rewriting the line when
@@ -641,6 +654,20 @@ mod tests {
         let cfg = GlobalConfig::load_from(&config_path, home.path());
         assert_eq!(cfg.user_knowledge_dir, PathBuf::from("/abs/path/knowledge"));
         assert!(!cfg.secret_detection);
+    }
+
+    #[test]
+    fn test_global_config_user_scope_owner_filter() {
+        let home = TempDir::new().unwrap();
+        let config_path = home.path().join("config.toml");
+        assert!(GlobalConfig::load_from(&config_path, home.path()).user_scope_owner_filter);
+
+        std::fs::write(&config_path, "user_scope_owner_filter = false\n").unwrap();
+        assert!(!GlobalConfig::load_from(&config_path, home.path()).user_scope_owner_filter);
+
+        // An unparseable value keeps the default (on) rather than silently widening reads.
+        std::fs::write(&config_path, "user_scope_owner_filter = maybe\n").unwrap();
+        assert!(GlobalConfig::load_from(&config_path, home.path()).user_scope_owner_filter);
     }
 
     #[test]

@@ -200,6 +200,24 @@ pub fn read_connections(
     Ok(conns)
 }
 
+/// Decide whether user-scope reads are limited to the current repo owner.
+///
+/// Shared by the CLI and the MCP server so the rules cannot drift. `here` is the
+/// project key of the repo the request targets (never the process's own directory
+/// on the MCP side). Returns `None`, meaning no filtering, when the setting is off,
+/// when `here` has no owner, or when an explicit project filter was given: that is
+/// how a caller reaches another owner's entries on purpose. Only connections labelled
+/// `user` should apply the result; the project DB is never filtered.
+pub fn owner_filter_for(
+    here: Option<&str>,
+    explicit_project: bool,
+) -> Option<crate::db::OwnerFilter> {
+    if explicit_project || !crate::config::GlobalConfig::load().user_scope_owner_filter {
+        return None;
+    }
+    crate::db::OwnerFilter::for_project_key(here?)
+}
+
 /// Parse a `--project` filter value, erroring rather than silently matching nothing.
 /// `.` means the project of the current directory.
 pub fn parse_project_filter(

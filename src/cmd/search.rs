@@ -37,6 +37,7 @@ pub fn cmd_search(
     // survive, so a preference applied only after the merge could not promote an
     // entry that never made it out of its own scope.
     let here = crate::util::current_project_key();
+    let owner_filter = super::owner_filter_for(here.as_deref(), project_filter.is_some());
     let config = crate::config::Config::load(&get_knowledge_dir());
 
     // Query each scope's DB and collect. Keywords are fetched on the SAME conn the
@@ -52,6 +53,12 @@ pub fn cmd_search(
             status,
             since,
             project_filter.as_ref(),
+            // User scope is shared across projects; the project DB is never filtered.
+            if *label == "user" {
+                owner_filter.as_ref()
+            } else {
+                None
+            },
             here.as_deref(),
             limit,
         )?;
